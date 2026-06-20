@@ -20,15 +20,17 @@ module.exports = {
             const date = interaction.options.getString('date');
             const time = interaction.options.getString('time');
             const agenda = interaction.options.getString('agenda');
-            const info = db.prepare(`INSERT INTO meetings (date, time, agenda, organizer) VALUES (?, ?, ?, ?)`).run(date, time, agenda, interaction.user.id);
+            const res = await db.query(`INSERT INTO meetings (date, time, agenda, organizer) VALUES ($1, $2, $3, $4) RETURNING id`, [date, time, agenda, interaction.user.id]);
+            const lastInsertRowid = res.rows[0].id;
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('🤝 Yuno Bot: Meeting Scheduled')
-                .addFields({ name: 'Meeting ID', value: `${info.lastInsertRowid}`, inline: true }, { name: 'Date & Time', value: `${date} at ${time}`, inline: true }, { name: 'Organizer', value: `<@${interaction.user.id}>`, inline: true }, { name: 'Agenda', value: agenda });
+                .addFields({ name: 'Meeting ID', value: `${lastInsertRowid}`, inline: true }, { name: 'Date & Time', value: `${date} at ${time}`, inline: true }, { name: 'Organizer', value: `<@${interaction.user.id}>`, inline: true }, { name: 'Agenda', value: agenda });
             await interaction.reply({ content: '@everyone A new team meeting has been scheduled!', embeds: [embed] });
         }
 
         if (subcommand === 'list') {
-            const meetings = db.prepare(`SELECT * FROM meetings ORDER BY date ASC, time ASC`).all();
+            const res = await db.query(`SELECT * FROM meetings ORDER BY date ASC, time ASC`);
+            const meetings = res.rows;
             if (meetings.length === 0) return interaction.reply('No upcoming meetings scheduled.');
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('🤝 Yuno Bot: Upcoming Meetings');
@@ -38,8 +40,8 @@ module.exports = {
 
         if (subcommand === 'cancel') {
             const id = interaction.options.getInteger('id');
-            const result = db.prepare(`DELETE FROM meetings WHERE id = ?`).run(id);
-            if (result.changes === 0) return interaction.reply({ content: 'Meeting ID not found.', ephemeral: true });
+            const res = await db.query(`DELETE FROM meetings WHERE id = $1`, [id]);
+            if (res.rowCount === 0) return interaction.reply({ content: 'Meeting ID not found.', ephemeral: true });
             await interaction.reply(`✅ Meeting **#${id}** has been canceled.`);
         }
     }

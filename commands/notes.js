@@ -18,19 +18,22 @@ module.exports = {
             const meetingId = interaction.options.getInteger('meeting_id');
             const content = interaction.options.getString('content');
 
-            const meeting = db.prepare(`SELECT * FROM meetings WHERE id = ?`).get(meetingId);
+            const meetingRes = await db.query(`SELECT * FROM meetings WHERE id = $1`, [meetingId]);
+            const meeting = meetingRes.rows[0];
             if (!meeting) return interaction.reply({ content: `Meeting #${meetingId} does not exist.`, ephemeral: true });
 
-            const info = db.prepare(`INSERT INTO notes (meeting_id, author, content) VALUES (?, ?, ?)`).run(meetingId, interaction.user.id, content);
+            const res = await db.query(`INSERT INTO notes (meeting_id, author, content) VALUES ($1, $2, $3) RETURNING id`, [meetingId, interaction.user.id, content]);
+            const lastInsertRowid = res.rows[0].id;
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('📝 Yuno Bot: Note Saved')
-                .addFields({ name: 'Note ID', value: `${info.lastInsertRowid}`, inline: true }, { name: 'Meeting ID', value: `${meetingId}`, inline: true }, { name: 'Author', value: `<@${interaction.user.id}>`, inline: true }, { name: 'Content', value: content });
+                .addFields({ name: 'Note ID', value: `${lastInsertRowid}`, inline: true }, { name: 'Meeting ID', value: `${meetingId}`, inline: true }, { name: 'Author', value: `<@${interaction.user.id}>`, inline: true }, { name: 'Content', value: content });
             await interaction.reply({ embeds: [embed] });
         }
 
         if (subcommand === 'list') {
             const meetingId = interaction.options.getInteger('meeting_id');
-            const notes = db.prepare(`SELECT * FROM notes WHERE meeting_id = ? ORDER BY created_at ASC`).all(meetingId);
+            const res = await db.query(`SELECT * FROM notes WHERE meeting_id = $1 ORDER BY created_at ASC`, [meetingId]);
+            const notes = res.rows;
             
             if (notes.length === 0) return interaction.reply('No notes found for this meeting.');
 

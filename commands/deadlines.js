@@ -20,15 +20,17 @@ module.exports = {
             const title = interaction.options.getString('title');
             const dueDate = interaction.options.getString('due_date');
             const description = interaction.options.getString('description') || 'No description provided.';
-            const info = db.prepare(`INSERT INTO deadlines (title, description, due_date) VALUES (?, ?, ?)`).run(title, description, dueDate);
+            const res = await db.query(`INSERT INTO deadlines (title, description, due_date) VALUES ($1, $2, $3) RETURNING id`, [title, description, dueDate]);
+            const lastInsertRowid = res.rows[0].id;
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('📅 Yuno Bot: Deadline Added')
-                .addFields({ name: 'ID', value: `${info.lastInsertRowid}`, inline: true }, { name: 'Title', value: title, inline: true }, { name: 'Due Date', value: dueDate, inline: true }, { name: 'Description', value: description });
+                .addFields({ name: 'ID', value: `${lastInsertRowid}`, inline: true }, { name: 'Title', value: title, inline: true }, { name: 'Due Date', value: dueDate, inline: true }, { name: 'Description', value: description });
             await interaction.reply({ embeds: [embed] });
         }
 
         if (subcommand === 'list') {
-            const deadlines = db.prepare(`SELECT * FROM deadlines ORDER BY due_date ASC`).all();
+            const res = await db.query(`SELECT * FROM deadlines ORDER BY due_date ASC`);
+            const deadlines = res.rows;
             if (deadlines.length === 0) return interaction.reply('No upcoming deadlines!');
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('📅 Yuno Bot: Project Deadlines');
@@ -38,8 +40,8 @@ module.exports = {
 
         if (subcommand === 'remove') {
             const id = interaction.options.getInteger('id');
-            const result = db.prepare(`DELETE FROM deadlines WHERE id = ?`).run(id);
-            if (result.changes === 0) return interaction.reply({ content: 'Deadline ID not found.', ephemeral: true });
+            const res = await db.query(`DELETE FROM deadlines WHERE id = $1`, [id]);
+            if (res.rowCount === 0) return interaction.reply({ content: 'Deadline ID not found.', ephemeral: true });
             await interaction.reply(`✅ Deadline **#${id}** has been removed.`);
         }
     }

@@ -4,8 +4,11 @@ const db = require('../database/db');
 module.exports = {
     data: new SlashCommandBuilder().setName('progress').setDescription('View project progress and statistics'),
     async execute(interaction) {
-        const total = db.prepare(`SELECT COUNT(*) as count FROM tasks`).get().count;
-        const completed = db.prepare(`SELECT COUNT(*) as count FROM tasks WHERE status = 'Completed'`).get().count;
+        const totalRes = await db.query(`SELECT COUNT(*) as count FROM tasks`);
+        const total = parseInt(totalRes.rows[0].count, 10);
+        
+        const completedRes = await db.query(`SELECT COUNT(*) as count FROM tasks WHERE status = 'Completed'`);
+        const completed = parseInt(completedRes.rows[0].count, 10);
         
         const percentage = total === 0 ? 0 : Math.round((completed / total) * 100);
         const filledBars = Math.round((percentage / 100) * 10);

@@ -7,18 +7,31 @@ module.exports = (client) => {
         const channel = client.channels.cache.get(channelId);
         if (!channel) return console.error('Reminder channel not found.');
 
-        const upcomingTasks = db.prepare(`SELECT *, cast(julianday(deadline) - julianday(date('now', 'localtime')) as integer) as days_left FROM tasks WHERE status != 'Completed' AND deadline != 'No deadline'`).all();
-        const alerts = [];
+        try {
+            const res = await db.query(`
+                SELECT *, (TO_DATE(deadline, 'YYYY-MM-DD') - CURRENT_DATE) as days_left 
+                FROM tasks 
+                WHERE status != 'Completed' AND deadline != 'No deadline'
+            `);
+            const upcomingTasks = res.rows;
+            const alerts = [];
 
-        upcomingTasks.forEach(task => {
-            if ([7, 3, 1].includes(task.days_left)) alerts.push(`⏳ **Upcoming:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>) is due in **${task.days_left} days**.`);
-            else if (task.days_left === 0) alerts.push(`🚨 **DUE TODAY:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>).`);
-            else if (task.days_left < 0 && task.status !== 'Overdue') {
-                db.prepare(`UPDATE tasks SET status = 'Overdue' WHERE id = ?`).run(task.id);
-                alerts.push(`❌ **OVERDUE:** Task #${task.id} "${task.title}" is now officially overdue.`);
+            for (const task of upcomingTasks) {
+                if ([7, 3, 1].includes(task.days_left)) {
+                    alerts.push(`⏳ **Upcoming:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>) is due in **${task.days_left} days**.`);
+                } else if (task.days_left === 0) {
+                    alerts.push(`🚨 **DUE TODAY:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>).`);
+                } else if (task.days_left < 0 && task.status !== 'Overdue') {
+                    await db.query(`UPDATE tasks SET status = 'Overdue' WHERE id = $1`, [task.id]);
+                    alerts.push(`❌ **OVERDUE:** Task #${task.id} "${task.title}" is now officially overdue.`);
+                }
             }
-        });
 
-        if (alerts.length > 0) channel.send({ content: `🔔 **Daily Yuno Bot Update**\n\n${alerts.join('\n')}` });
+            if (alerts.length > 0) {
+                channel.send({ content: `🔔 **Daily Yuno Bot Update**\n\n${alerts.join('\n')}` });
+            }
+        } catch (err) {
+            console.error('Error executing cron reminders query:', err);
+        }
     });
 };

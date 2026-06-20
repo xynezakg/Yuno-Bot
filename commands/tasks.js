@@ -21,18 +21,20 @@ module.exports = {
             const assignee = interaction.options.getUser('assignee');
             const deadline = interaction.options.getString('deadline') || 'No deadline';
 
-            db.prepare(`INSERT OR IGNORE INTO users (discord_id, username) VALUES (?, ?)`).run(assignee.id, assignee.username);
-            db.prepare(`INSERT OR IGNORE INTO users (discord_id, username) VALUES (?, ?)`).run(interaction.user.id, interaction.user.username);
+            await db.query(`INSERT INTO users (discord_id, username) VALUES ($1, $2) ON CONFLICT (discord_id) DO NOTHING`, [assignee.id, assignee.username]);
+            await db.query(`INSERT INTO users (discord_id, username) VALUES ($1, $2) ON CONFLICT (discord_id) DO NOTHING`, [interaction.user.id, interaction.user.username]);
             
-            const info = db.prepare(`INSERT INTO tasks (title, assigned_to, created_by, deadline) VALUES (?, ?, ?, ?)`).run(title, assignee.id, interaction.user.id, deadline);
+            const res = await db.query(`INSERT INTO tasks (title, assigned_to, created_by, deadline) VALUES ($1, $2, $3, $4) RETURNING id`, [title, assignee.id, interaction.user.id, deadline]);
+            const lastInsertRowid = res.rows[0].id;
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('📝 Yuno Bot: New Task Created')
-                .addFields({ name: 'Task ID', value: `${info.lastInsertRowid}`, inline: true }, { name: 'Title', value: title, inline: true }, { name: 'Assigned To', value: `<@${assignee.id}>`, inline: true }, { name: 'Deadline', value: deadline, inline: true });
+                .addFields({ name: 'Task ID', value: `${lastInsertRowid}`, inline: true }, { name: 'Title', value: title, inline: true }, { name: 'Assigned To', value: `<@${assignee.id}>`, inline: true }, { name: 'Deadline', value: deadline, inline: true });
             await interaction.reply({ embeds: [embed] });
         }
 
         if (subcommand === 'list') {
-            const tasks = db.prepare(`SELECT * FROM tasks WHERE status != 'Completed'`).all();
+            const res = await db.query(`SELECT * FROM tasks WHERE status != 'Completed'`);
+            const tasks = res.rows;
             if (tasks.length === 0) return interaction.reply('No active tasks! You are all caught up.');
 
             const embed = new EmbedBuilder().setColor('#1A4D2E').setTitle('📋 Yuno Bot: Active Tasks');
@@ -42,8 +44,8 @@ module.exports = {
 
         if (subcommand === 'complete') {
             const id = interaction.options.getInteger('id');
-            const result = db.prepare(`UPDATE tasks SET status = 'Completed' WHERE id = ?`).run(id);
-            if (result.changes === 0) return interaction.reply({ content: 'Task ID not found.', ephemeral: true });
+            const res = await db.query(`UPDATE tasks SET status = 'Completed' WHERE id = $1`, [id]);
+            if (res.rowCount === 0) return interaction.reply({ content: 'Task ID not found.', ephemeral: true });
             await interaction.reply(`✅ Task **#${id}** has been marked as completed!`);
         }
     }
