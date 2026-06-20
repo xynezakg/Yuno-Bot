@@ -1,0 +1,24 @@
+const cron = require('node-cron');
+const db = require('../database/db');
+
+module.exports = (client) => {
+    cron.schedule('0 8 * * *', async () => {
+        const channelId = process.env.REMINDER_CHANNEL_ID;
+        const channel = client.channels.cache.get(channelId);
+        if (!channel) return console.error('Reminder channel not found.');
+
+        const upcomingTasks = db.prepare(`SELECT *, cast(julianday(deadline) - julianday(date('now', 'localtime')) as integer) as days_left FROM tasks WHERE status != 'Completed' AND deadline != 'No deadline'`).all();
+        const alerts = [];
+
+        upcomingTasks.forEach(task => {
+            if ([7, 3, 1].includes(task.days_left)) alerts.push(`⏳ **Upcoming:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>) is due in **${task.days_left} days**.`);
+            else if (task.days_left === 0) alerts.push(`🚨 **DUE TODAY:** Task #${task.id} "${task.title}" (Assigned to <@${task.assigned_to}>).`);
+            else if (task.days_left < 0 && task.status !== 'Overdue') {
+                db.prepare(`UPDATE tasks SET status = 'Overdue' WHERE id = ?`).run(task.id);
+                alerts.push(`❌ **OVERDUE:** Task #${task.id} "${task.title}" is now officially overdue.`);
+            }
+        });
+
+        if (alerts.length > 0) channel.send({ content: `🔔 **Daily Yuno Bot Update**\n\n${alerts.join('\n')}` });
+    });
+};
